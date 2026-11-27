@@ -25,6 +25,7 @@ local ROW = 28                       -- height of a line in the /kc window
 KillCounterDB = KillCounterDB
 local me        -- KillCounterDB.chars[charKey]
 local RefreshList, UpdateTracker
+local iconMenu -- the menu of icons in /kc
 
 local function Debug(...)
 	if KillCounterDB and KillCounterDB.debug then print("|cffff8040KillCounter:|r", ...) end
@@ -60,6 +61,34 @@ local function ToPattern(text)
 		parts[#parts + 1] = piece:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0")
 	end
 	return "^" .. table.concat(parts, ".*") .. "$"
+end
+
+-- ICONS left of the names on the screen, chosen per line in /kc (the icon button of a line).
+-- To add an icon, add a line here: key (saved, never change it), label in the menu, texture.
+local ICONS = {
+	{ key = "skull", label = "Skull", texture = "Interface\\TargetingFrame\\UI-TargetingFrame-Skull" },
+	{ key = "horde", label = "Horde", texture = "Interface\\FriendsFrame\\PlusManz-Horde" },
+	{ key = "alliance", label = "Alliance", texture = "Interface\\FriendsFrame\\PlusManz-Alliance" },
+	{ key = "star", label = "Star", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_1" },
+	{ key = "circle", label = "Circle", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_2" },
+	{ key = "diamond", label = "Diamond", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_3" },
+	{ key = "triangle", label = "Triangle", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_4" },
+	{ key = "moon", label = "Moon", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_5" },
+	{ key = "square", label = "Square", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_6" },
+	{ key = "cross", label = "Cross", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_7" },
+	{ key = "raidskull", label = "Raid skull", texture = "Interface\\TargetingFrame\\UI-RaidTargetingIcon_8" },
+}
+local ICON_BY_KEY = {}
+for _, icon in ipairs(ICONS) do ICON_BY_KEY[icon.key] = icon end
+
+-- the icon of a line: the one chosen in /kc, else the faction flag for a player, the skull for a mob;
+-- nil = no icon ("None" chosen)
+local function IconOf(entry)
+	if entry.icon == "none" then return nil end
+	local icon = entry.icon and ICON_BY_KEY[entry.icon]
+	if icon then return icon.texture end
+	if entry.faction == "Horde" or entry.faction == "Alliance" then return ICON_BY_KEY[entry.faction:lower()].texture end
+	return ICON_BY_KEY.skull.texture
 end
 
 local function DisplayName(entry)
@@ -339,12 +368,9 @@ local function AddLine(entry, y)
 		line.count:SetText((compact and "" or (QUEST_DASH or "- ")) .. Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""))
 		line.count:SetTextColor(LINE_COLOR.r, LINE_COLOR.g, LINE_COLOR.b)
 	end
-	if entry.faction == "Horde" or entry.faction == "Alliance" then
-		line.faction:SetTexture("Interface\\FriendsFrame\\PlusManz-" .. entry.faction)
-		line.faction:Show()
-	else
-		line.faction:Hide()
-	end
+	local icon = IconOf(entry)
+	line.faction:SetTexture(icon)
+	line.faction:SetShown(icon ~= nil)
 	line.title:Show()
 	line.count:Show()
 	if compact then return y - line.title:GetStringHeight() - LINE_SPACING * 2 end
@@ -586,6 +612,28 @@ local function Move(entry, step)
 	end
 end
 
+-- the menu of icons, one for all lines (iconMenu.entry = the line it was opened for)
+iconMenu = CreateFrame("Frame", "KillCounterIconMenu", UIParent, "UIDropDownMenuTemplate")
+local function SetIcon(_, key)
+	if iconMenu.entry then iconMenu.entry.icon = key end
+	CloseDropDownMenus()
+	UpdateTracker()
+	RefreshList()
+end
+UIDropDownMenu_Initialize(iconMenu, function()
+	local entry = iconMenu.entry
+	if not entry then return end
+	local function Add(text, key, texture)
+		local info = UIDropDownMenu_CreateInfo()
+		info.text, info.icon, info.arg1, info.func = text, texture, key, SetIcon
+		info.checked = entry.icon == key
+		UIDropDownMenu_AddButton(info)
+	end
+	Add("Automatic (flag for players, skull for mobs)", nil, nil)
+	for _, icon in ipairs(ICONS) do Add(icon.label, icon.key, icon.texture) end
+	Add("None", "none", nil)
+end, "MENU")
+
 local function MakeRow(i)
 	local row = CreateFrame("Frame", nil, content)
 	row:SetSize(560, ROW - 2)
@@ -605,10 +653,21 @@ local function MakeRow(i)
 	row.name:SetJustifyH("LEFT")
 	row.name:SetWordWrap(false)
 
-	-- Horde / Alliance flag in front of the count: the line is a player
-	row.faction = row:CreateTexture(nil, "ARTWORK")
-	row.faction:SetSize(18, 18)
-	row.faction:SetPoint("LEFT", 226, 0)
+	-- the icon of the line on the screen; a click opens the menu of icons
+	row.icon = CreateFrame("Button", nil, row)
+	row.icon:SetSize(20, 20)
+	row.icon:SetPoint("LEFT", 224, 0)
+	row.icon.tex = row.icon:CreateTexture(nil, "ARTWORK")
+	row.icon.tex:SetAllPoints()
+	row.icon.empty = row.icon:CreateTexture(nil, "BACKGROUND")
+	row.icon.empty:SetAllPoints()
+	row.icon.empty:SetColorTexture(1, 1, 1, 0.1) -- a faint square when the line has no icon
+	row.icon:SetHighlightTexture("Interface\\Buttons\\ButtonHilight-Square", "ADD")
+	row.icon:SetScript("OnClick", function(self)
+		iconMenu.entry = row.entry
+		ToggleDropDownMenu(1, nil, iconMenu, self, 0, 0)
+	end)
+	ButtonTip(row.icon, "Icon", "The icon left of the name on the screen. Click to choose another.")
 
 	row.count = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
 	row.count:SetPoint("LEFT", 250, 0)
@@ -672,12 +731,10 @@ RefreshList = function()
 		row.name:SetText(DisplayName(entry) .. (entry.npc and ("  |cff808080(ID " .. entry.npc .. ")|r") or ""))
 		local count = me.counts[entry.key] or 0
 		row.count:SetText(Short(count))
-		if entry.faction == "Horde" or entry.faction == "Alliance" then
-			row.faction:SetTexture("Interface\\FriendsFrame\\PlusManz-" .. entry.faction)
-			row.faction:Show()
-		else
-			row.faction:Hide()
-		end
+		local icon = IconOf(entry)
+		row.icon.tex:SetTexture(icon)
+		row.icon.tex:SetShown(icon ~= nil)
+		row.icon.empty:SetShown(icon == nil)
 		if not row.goal:HasFocus() then row.goal:SetText(entry.goal and tostring(entry.goal) or "") end
 		row.reset:SetEnabled(count > 0)
 		row.up:SetEnabled(i > 1)
