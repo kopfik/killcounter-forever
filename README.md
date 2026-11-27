@@ -47,7 +47,7 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 - **show** (checkbox) says whether the line is on the screen. The lines with the tick are always at the top of the list, the ones without it under them.
 - **Mobs killed for the first time** are added by themselves, at the top of the lines without the tick. Players are not added by themselves. A line you remove is never added again by itself (only by hand).
 - **The icon** (before the kills) is the icon left of the name on the screen. A click opens a menu: automatic (the Horde / Alliance flag for players, a skull for mobs), a raid marker, or none. More icons are one line each in the `ICONS` table at the top of `KillCounter.lua`.
-- **goal** (optional) turns the count into "count/goal"; a reached goal turns grey with a green tick.
+- **goal** (optional) turns the count into "count/goal (percent)", e.g. 13,204/15,000 (88%); a reached goal turns grey with a green tick.
 - **The arrows** change the order of the lines (also on the screen), among the ticked ones or among the unticked ones; **Sort A-Z** puts both parts in alphabetical order.
 - **Reset** sets the count to 0, after a Yes/No question.
 - **Remove** stops counting; the count is kept.

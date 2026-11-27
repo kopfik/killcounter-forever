@@ -94,6 +94,14 @@ local function IconOf(entry)
 	return ICON_BY_KEY.skull.texture
 end
 
+-- "13,204/15,000 (88%)"; under 10 % with one decimal (17/15,000 = 0.1 %), so the first kills show too
+local function GoalText(count, goal)
+	if not goal then return Short(count) end
+	local pct = count * 100 / goal
+	pct = pct < 10 and string.format("%.1f", math.floor(pct * 10) / 10) or tostring(math.floor(pct))
+	return Short(count) .. "/" .. Short(goal) .. " (" .. pct .. "%)"
+end
+
 local function DisplayName(entry)
 	-- a group: the name without the stars, and "(All)"
 	if entry.pattern then return strtrim((entry.name:gsub("%*", " "))):gsub("%s+", " ") .. " (All)" end
@@ -398,7 +406,7 @@ local function AddLine(entry, y)
 		line.count:SetText("|A:common-icon-checkmark:12:12|a " .. Short(count) .. "/" .. Short(entry.goal))
 		line.count:SetTextColor(DONE_COLOR.r, DONE_COLOR.g, DONE_COLOR.b)
 	else
-		line.count:SetText((compact and "" or (QUEST_DASH or "- ")) .. Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""))
+		line.count:SetText((compact and "" or (QUEST_DASH or "- ")) .. GoalText(count, entry.goal))
 		line.count:SetTextColor(LINE_COLOR.r, LINE_COLOR.g, LINE_COLOR.b)
 	end
 	local icon = IconOf(entry)
@@ -952,7 +960,7 @@ if TooltipDataProcessor and Enum and Enum.TooltipDataType then
 			if Matches(entry, npcID, lname) then
 				local count = me.counts[entry.key] or 0
 				local label = entry.pattern and ("Kills (" .. DisplayName(entry) .. ")") or "Kills"
-				tooltip:AddDoubleLine(label, Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""),
+				tooltip:AddDoubleLine(label, GoalText(count, entry.goal),
 					TITLE_COLOR.r, TITLE_COLOR.g, TITLE_COLOR.b, 1, 1, 1)
 			end
 		end
