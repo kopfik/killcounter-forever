@@ -449,7 +449,7 @@ window:RegisterForDrag("LeftButton")
 window:SetScript("OnDragStart", window.StartMoving)
 window:SetScript("OnDragStop", window.StopMovingOrSizing)
 tinsert(UISpecialFrames, "KillCounterWindow") -- Esc closes it
-ButtonFrameTemplate_HidePortrait(window)
+local portrait = (window.PortraitContainer and window.PortraitContainer.portrait) or window.portrait
 if window.SetTitle then
 	window:SetTitle("Kill Counter")
 elseif KillCounterWindowTitleText then
@@ -472,32 +472,15 @@ local function ButtonTip(button, title, text)
 	button:SetScript("OnLeave", function() GameTooltip:Hide() end)
 end
 
--- top line: add the target, or a name / NPC ID typed in
+-- top line: add the target (right of the portrait)
 local addTargetButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
 addTargetButton:SetSize(100, 22)
-addTargetButton:SetPoint("TOPLEFT", 14, -32)
+addTargetButton:SetPoint("TOPLEFT", 62, -32)
 addTargetButton:SetText("Add target")
 ButtonTip(addTargetButton, "Add target", "Counts kills of everything with the name of your target: a mob or a player.")
 
-local input = CreateFrame("EditBox", nil, window, "InputBoxTemplate")
-input:SetSize(200, 22)
-input:SetPoint("LEFT", addTargetButton, "RIGHT", 20, 0)
-input:SetAutoFocus(false)
-input:SetMaxLetters(60)
-
-local addButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
-addButton:SetSize(60, 22)
-addButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
-addButton:SetText("Add")
-ButtonTip(addButton, "Add", "A name (any mob or player with that name) or an NPC ID (the number in the Wowhead URL, only that one kind of mob).\n\n"
-	.. "A * stands for anything: *Diemetradon* counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line \"Diemetradon (All)\".")
-
-local inputHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
-inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
-inputHint:SetText("name or NPC ID")
-
 local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
-message:SetPoint("TOPLEFT", 16, -60)
+message:SetPoint("TOPLEFT", 62, -62)
 message:SetPoint("RIGHT", -16, 0)
 message:SetJustifyH("LEFT")
 
@@ -517,6 +500,32 @@ scroll:SetPoint("BOTTOMRIGHT", -32, 34)
 local content = CreateFrame("Frame", nil, scroll)
 content:SetSize(560, 10)
 scroll:SetScrollChild(content)
+
+-- first line of the list: add a name or an NPC ID (as in Buff Checker)
+local addRow = CreateFrame("Frame", nil, content)
+addRow:SetSize(560, 26)
+addRow:SetPoint("TOPLEFT", 0, -1)
+local addLabel = addRow:CreateFontString(nil, "ARTWORK", "GameFontNormal")
+addLabel:SetPoint("LEFT", 4, 0)
+addLabel:SetText("Add:")
+
+local input = CreateFrame("EditBox", nil, addRow, "InputBoxTemplate")
+input:SetSize(200, 22)
+input:SetPoint("LEFT", addLabel, "RIGHT", 12, 0)
+input:SetAutoFocus(false)
+input:SetMaxLetters(60)
+
+local addButton = CreateFrame("Button", nil, addRow, "UIPanelButtonTemplate")
+addButton:SetSize(60, 22)
+addButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
+addButton:SetText("Add")
+ButtonTip(addButton, "Add", "A name (any mob or player with that name) or an NPC ID (the number in the Wowhead URL, only that one kind of mob).\n\n"
+	.. "A * stands for anything: *Diemetradon* counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line \"Diemetradon (All)\".")
+
+local inputHint = addRow:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
+inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
+inputHint:SetText("name or NPC ID")
+
 
 local frameBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
 frameBox:SetSize(24, 24)
@@ -637,7 +646,7 @@ end, "MENU")
 local function MakeRow(i)
 	local row = CreateFrame("Frame", nil, content)
 	row:SetSize(560, ROW - 2)
-	row:SetPoint("TOPLEFT", 0, -(i - 1) * ROW)
+	row:SetPoint("TOPLEFT", 0, -i * ROW) -- under the add line
 
 	row.box = CreateFrame("CheckButton", nil, row, "UICheckButtonTemplate")
 	row.box:SetSize(24, 24)
@@ -742,7 +751,7 @@ RefreshList = function()
 		row:Show()
 	end
 	for i = #me.list + 1, #rows do rows[i]:Hide() end
-	content:SetHeight(math.max(10, #me.list * ROW))
+	content:SetHeight((#me.list + 1) * ROW)
 	if #me.list == 0 then message:SetText("Nothing counted yet: target a mob and press \"Add target\".") end
 end
 
@@ -807,6 +816,7 @@ input:SetScript("OnEnterPressed", AddTyped)
 
 window:SetScript("OnShow", function(self)
 	message:SetText("")
+	if portrait then SetPortraitTexture(portrait, "player") end -- the player's face, as in Buff Checker
 	C_Timer.After(0, function()
 		if self:IsShown() then self:RegisterEvent("GLOBAL_MOUSE_UP") end
 	end)
