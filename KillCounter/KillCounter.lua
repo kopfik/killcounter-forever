@@ -297,10 +297,16 @@ border.title:SetJustifyH("CENTER")
 border.title:SetWordWrap(false)
 border.title:SetText("Kill Counter")
 
-border.close:SetScript("OnClick", function()
-	KillCounterDB.hidden = true
+-- hides the counts on the screen (the lines keep their show ticks); the "Hide" tick in /kc,
+-- /kc hide, /kc show and the X of the frame all go through here
+local function SetHidden(hidden)
+	KillCounterDB.hidden = hidden or nil
 	UpdateTracker()
-	print("Kill Counter: hidden - /kc shows it again.")
+	if RefreshList then RefreshList() end
+end
+border.close:SetScript("OnClick", function()
+	SetHidden(true)
+	print("Kill Counter: hidden - /kc show, or untick Hide in /kc, shows it again.")
 end)
 
 -- Alt+drag moves the tracker
@@ -551,10 +557,19 @@ compactBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(compactBox, "Compact", "The count on the same line as the name, at its right end.")
 
+local hideBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+hideBox:SetSize(24, 24)
+hideBox:SetPoint("LEFT", compactBox.label, "RIGHT", 16, 0)
+hideBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+hideBox.label:SetPoint("LEFT", hideBox, "RIGHT", 2, 0)
+hideBox.label:SetText("Hide")
+hideBox:SetScript("OnClick", function(self) SetHidden(self:GetChecked()) end)
+ButtonTip(hideBox, "Hide", "Hides the counts on the screen; the lines keep their show ticks. Same as /kc hide, /kc show shows them again.")
+
 -- sorts the whole list by name, A to Z (the arrows can change it afterwards)
 local sortButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
 sortButton:SetSize(80, 22)
-sortButton:SetPoint("LEFT", compactBox.label, "RIGHT", 20, 0)
+sortButton:SetPoint("LEFT", hideBox.label, "RIGHT", 20, 0)
 sortButton:SetText("Sort A-Z")
 sortButton:SetScript("OnClick", function()
 	table.sort(me.list, function(a, b) return DisplayName(a):lower() < DisplayName(b):lower() end)
@@ -733,6 +748,7 @@ RefreshList = function()
 	if not window:IsShown() or not me then return end
 	frameBox:SetChecked(KillCounterDB.frame and true or false)
 	compactBox:SetChecked(KillCounterDB.compact and true or false)
+	hideBox:SetChecked(KillCounterDB.hidden and true or false)
 	for i, entry in ipairs(me.list) do
 		local row = rows[i] or MakeRow(i)
 		row.entry = entry
@@ -895,9 +911,11 @@ SlashCmdList.KILLCOUNTER = function(msg)
 		print("Kill Counter: " .. (message:GetText() or ""))
 		return
 	end
-	if KillCounterDB.hidden then
-		KillCounterDB.hidden = nil
-		UpdateTracker()
+	-- /kc hide, /kc show = the "Hide" tick (usable in a macro)
+	if cmd:lower() == "hide" or cmd:lower() == "show" then
+		SetHidden(cmd:lower() == "hide")
+		print("Kill Counter: " .. (KillCounterDB.hidden and "hidden - /kc show shows it again." or "shown."))
+		return
 	end
 	window:SetShown(not window:IsShown())
 end

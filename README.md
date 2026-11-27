@@ -50,7 +50,8 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 - **Remove** stops counting; the count is kept.
 - **On the screen** the counts are split into two sections, **Mob Kills** and **Player Kills**, under a **Kill Counter** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.
 - **Compact** puts the count on the same line as the name, at its right end.
-- **Frame** puts a window frame around the counts on the screen. Its X hides them until `/kc` is typed again.
+- **Frame** puts a window frame around the counts on the screen. Its X hides them, as **Hide** does.
+- **Hide** hides the counts on the screen; the lines keep their show ticks. `/kc hide` and `/kc show` do the same (also from a macro).
 - **Alt + drag** moves the counts on the screen.
 - `/kc add` adds your target, `/kc add <name or NPC ID>` adds that (also from a macro, e.g. `/kc add Ravasaur` or `/kc add 6505`).
 - `/kc debug` writes every kill and death the addon sees into the chat.
