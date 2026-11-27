@@ -1,0 +1,58 @@
+# Kill Counter (WoW Forever)
+
+**Counts how many of chosen mobs (or players) you have killed, and shows it like the quest tracker.**
+
+Kill Counter is a World of Warcraft addon for the Forever client. You pick what to count, by name or by NPC ID, and the counts stay on the screen:
+
+```
+Ravasaur
+  - 13,204/15,000
+```
+
+---
+
+**Project status:** Early version (0.1).
+
+**Transparency:** Kill Counter is written entirely by AI. All of the code and this documentation were produced by an AI coding assistant (Claude); the maintainer is not a programmer and did not write any of it by hand. His part was deciding what the addon should do, testing it in the game and reporting what was wrong. The code is one Lua file, kept readable and commented so that it can be inspected directly.
+
+**License:** [MIT](LICENSE)
+
+---
+
+## What it does
+
+- Counts kills of every mob or player with a chosen name, or of one kind of mob by its NPC ID.
+- Counts the kills of your group: the game reports a kill when you, your pet or someone in your group lands the killing blow.
+- Shows the counts on the screen in the style of the quest tracker, optionally with a goal (13,204/15,000) and inside a window frame.
+- Keeps a separate list and separate counts for every character.
+- Never loses a count by accident: removing a line keeps its count (adding it again brings it back), and the Reset button asks first.
+
+## Install
+
+1. Download this repository.
+2. Copy the folder `KillCounter` into `World of Warcraft/_forever_/Interface/AddOns/`.
+3. Start the game, or log out to the character select screen and back in.
+
+The counts are stored by the game in `WTF/Account/<account>/SavedVariables/KillCounter.lua`.
+
+## Use
+
+Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen to open the list; Esc or a middle click in the window closes it.
+
+- **Add target** adds the name of your target, a mob or a player.
+- **Name or NPC ID** + **Add**: a name counts everything with that name, a number (from the Wowhead URL) counts only that one kind of mob.
+- **show** (checkbox) says whether the line is on the screen.
+- **goal** (optional) turns the count into "count/goal"; a reached goal turns grey with a green tick.
+- **The arrows** change the order of the lines (also on the screen); **Sort A-Z** puts the whole list in alphabetical order.
+- **Reset** sets the count to 0, after a Yes/No question.
+- **Remove** stops counting; the count is kept.
+- **On the screen** the counts are split into two sections, **Mob Kills** and **Player Kills**, under a **Kill Counter** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.
+- **Frame** puts a window frame around the counts on the screen. Its X hides them until `/kc` is typed again.
+- **Alt + drag** moves the counts on the screen.
+- `/kc add` adds your target, `/kc add <name or NPC ID>` adds that (also from a macro, e.g. `/kc add Ravasaur` or `/kc add 6505`).
+- `/kc debug` writes every kill and death the addon sees into the chat.
+
+## Requirements
+
+- World of Warcraft, Forever client (interface 16001).
+- No other addons or libraries.
