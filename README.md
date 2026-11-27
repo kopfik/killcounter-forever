@@ -41,12 +41,14 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 
 - **Add target** adds the name of your target, a mob or a player.
 - **Name or NPC ID** + **Add**: a name counts everything with that name, a number (from the Wowhead URL) counts only that one kind of mob.
+- **A group of mobs**: a `*` in the name stands for anything. `*Diemetradon*` counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line "Diemetradon (All)". A new group starts with the kills already counted for the single names in the list that it covers. Works with `/kc add *Diemetradon*` too.
 - **show** (checkbox) says whether the line is on the screen.
 - **goal** (optional) turns the count into "count/goal"; a reached goal turns grey with a green tick.
 - **The arrows** change the order of the lines (also on the screen); **Sort A-Z** puts the whole list in alphabetical order.
 - **Reset** sets the count to 0, after a Yes/No question.
 - **Remove** stops counting; the count is kept.
 - **On the screen** the counts are split into two sections, **Mob Kills** and **Player Kills**, under a **Kill Counter** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.
+- **Compact** puts the count on the same line as the name, at its right end.
 - **Frame** puts a window frame around the counts on the screen. Its X hides them until `/kc` is typed again.
 - **Alt + drag** moves the counts on the screen.
 - `/kc add` adds your target, `/kc add <name or NPC ID>` adds that (also from a macro, e.g. `/kc add Ravasaur` or `/kc add 6505`).

@@ -53,7 +53,18 @@ local function FullName(name, surname)
 	return name
 end
 
+-- "*Diemetradon*" -> Lua pattern "^.*diemetradon.*$" (the * stands for anything, the rest is literal)
+local function ToPattern(text)
+	local parts = {}
+	for piece in (text:lower() .. "*"):gmatch("([^*]*)%*") do
+		parts[#parts + 1] = piece:gsub("[%^%$%(%)%%%.%[%]%+%-%?]", "%%%0")
+	end
+	return "^" .. table.concat(parts, ".*") .. "$"
+end
+
 local function DisplayName(entry)
+	-- a group: the name without the stars, and "(All)"
+	if entry.pattern then return strtrim((entry.name:gsub("%*", " "))):gsub("%s+", " ") .. " (All)" end
 	return entry.name or (entry.npc and KillCounterDB.npcNames[entry.npc]) or ("NPC " .. tostring(entry.npc))
 end
 
@@ -97,7 +108,9 @@ local function OnKill(attackerGUID, victimGUID)
 	local lname = name and name:lower()
 	local counted = false
 	for _, entry in ipairs(me.list) do
-		if (entry.npc and entry.npc == npcID) or (entry.name and lname and entry.name:lower() == lname) then
+		if (entry.npc and entry.npc == npcID)
+			or (entry.pattern and lname and lname:find(entry.pattern))
+			or (entry.name and not entry.pattern and lname and entry.name:lower() == lname) then
 			me.counts[entry.key] = (me.counts[entry.key] or 0) + 1
 			if faction and not IsSecret(faction) then entry.faction = faction end
 			if kind == "Player" then entry.player = true end -- goes to the "Player Kills" section
@@ -307,13 +320,23 @@ local function AddLine(entry, y)
 	line.title:SetPoint("TOPLEFT", BLOCK_X, y)
 	line.title:SetText(DisplayName(entry))
 	line.count:ClearAllPoints()
-	line.count:SetPoint("TOPLEFT", line.title, "BOTTOMLEFT", 0, -LINE_SPACING)
+	local compact = KillCounterDB.compact
+	if compact then
+		-- compact: the count at the right end of the name's line, without the dash
+		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X - 80)
+		line.count:SetPoint("TOPRIGHT", tracker, "TOPRIGHT", 0, y)
+		line.count:SetJustifyH("RIGHT")
+	else
+		line.title:SetWidth(TRACKER_WIDTH - BLOCK_X)
+		line.count:SetPoint("TOPLEFT", line.title, "BOTTOMLEFT", 0, -LINE_SPACING)
+		line.count:SetJustifyH("LEFT")
+	end
 	if entry.goal and count >= entry.goal then
 		-- done, like a finished quest objective: green tick, grey text
 		line.count:SetText("|A:common-icon-checkmark:12:12|a " .. Short(count) .. "/" .. Short(entry.goal))
 		line.count:SetTextColor(DONE_COLOR.r, DONE_COLOR.g, DONE_COLOR.b)
 	else
-		line.count:SetText((QUEST_DASH or "- ") .. Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""))
+		line.count:SetText((compact and "" or (QUEST_DASH or "- ")) .. Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""))
 		line.count:SetTextColor(LINE_COLOR.r, LINE_COLOR.g, LINE_COLOR.b)
 	end
 	if entry.faction == "Horde" or entry.faction == "Alliance" then
@@ -324,6 +347,7 @@ local function AddLine(entry, y)
 	end
 	line.title:Show()
 	line.count:Show()
+	if compact then return y - line.title:GetStringHeight() - LINE_SPACING * 2 end
 	return y - line.title:GetStringHeight() - LINE_SPACING - line.count:GetStringHeight() - BLOCK_SPACING
 end
 
@@ -439,7 +463,8 @@ local addButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
 addButton:SetSize(60, 22)
 addButton:SetPoint("LEFT", input, "RIGHT", 6, 0)
 addButton:SetText("Add")
-ButtonTip(addButton, "Add", "A name (any mob or player with that name) or an NPC ID (the number in the Wowhead URL, only that one kind of mob).")
+ButtonTip(addButton, "Add", "A name (any mob or player with that name) or an NPC ID (the number in the Wowhead URL, only that one kind of mob).\n\n"
+	.. "A * stands for anything: *Diemetradon* counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line \"Diemetradon (All)\".")
 
 local inputHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 inputHint:SetPoint("LEFT", addButton, "RIGHT", 8, 0)
@@ -479,10 +504,22 @@ frameBox:SetScript("OnClick", function(self)
 end)
 ButtonTip(frameBox, "Frame", "A window frame around the counts on the screen. Move them with Alt + drag.")
 
+local compactBox = CreateFrame("CheckButton", nil, window, "UICheckButtonTemplate")
+compactBox:SetSize(24, 24)
+compactBox:SetPoint("LEFT", frameBox.label, "RIGHT", 16, 0)
+compactBox.label = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
+compactBox.label:SetPoint("LEFT", compactBox, "RIGHT", 2, 0)
+compactBox.label:SetText("Compact")
+compactBox:SetScript("OnClick", function(self)
+	KillCounterDB.compact = self:GetChecked() or nil
+	UpdateTracker()
+end)
+ButtonTip(compactBox, "Compact", "The count on the same line as the name, at its right end.")
+
 -- sorts the whole list by name, A to Z (the arrows can change it afterwards)
 local sortButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
 sortButton:SetSize(80, 22)
-sortButton:SetPoint("LEFT", frameBox.label, "RIGHT", 20, 0)
+sortButton:SetPoint("LEFT", compactBox.label, "RIGHT", 20, 0)
 sortButton:SetText("Sort A-Z")
 sortButton:SetScript("OnClick", function()
 	table.sort(me.list, function(a, b) return DisplayName(a):lower() < DisplayName(b):lower() end)
@@ -627,6 +664,7 @@ end
 RefreshList = function()
 	if not window:IsShown() or not me then return end
 	frameBox:SetChecked(KillCounterDB.frame and true or false)
+	compactBox:SetChecked(KillCounterDB.compact and true or false)
 	for i, entry in ipairs(me.list) do
 		local row = rows[i] or MakeRow(i)
 		row.entry = entry
@@ -653,15 +691,24 @@ end
 
 -- adds a line; name = count every unit with that name, npc = count only that NPC ID
 local function AddEntry(name, npc, faction, player)
-	local key = npc and ("npc:" .. npc) or ("name:" .. name:lower())
+	local pattern = name and name:find("%*") and ToPattern(name) or nil
+	local key = npc and ("npc:" .. npc) or ((pattern and "group:" or "name:") .. name:lower())
 	for _, e in ipairs(me.list) do
 		if e.key == key then
 			message:SetText(DisplayName(e) .. " is already in the list.")
 			return
 		end
 	end
-	local entry = { key = key, name = (not npc) and name or nil, npc = npc, show = true, faction = faction, player = player }
+	local entry = { key = key, name = (not npc) and name or nil, npc = npc, pattern = pattern, show = true, faction = faction, player = player }
 	table.insert(me.list, entry)
+	if pattern and not me.counts[key] then
+		-- a new group starts with the kills already counted for the single names it covers
+		local sum = 0
+		for _, e in ipairs(me.list) do
+			if e.name and not e.pattern and not e.npc and e.name:lower():find(pattern) then sum = sum + (me.counts[e.key] or 0) end
+		end
+		if sum > 0 then me.counts[key] = sum end
+	end
 	local count = me.counts[key] or 0
 	message:SetText("Added " .. DisplayName(entry) .. (count > 0 and (" - with its earlier count " .. Short(count) .. ".") or "."))
 	UpdateTracker()
