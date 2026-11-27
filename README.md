@@ -24,6 +24,8 @@ Ravasaur
 - Counts kills of every mob or player with a chosen name, or of one kind of mob by its NPC ID.
 - Counts the kills of your group: the game reports a kill when you, your pet or someone in your group lands the killing blow.
 - Shows the counts on the screen in the style of the quest tracker, optionally with a goal (13,204/15,000) and inside a window frame.
+- Adds a mob by itself the first time you kill it, without the show tick: it is counted, but not on the screen until you tick it.
+- Shows the count in the mouseover tooltip of every mob or player in the list, also of those not on the screen.
 - Keeps a separate list and separate counts for every character.
 - Never loses a count by accident: removing a line keeps its count (adding it again brings it back), and the Reset button asks first.
 
@@ -42,10 +44,11 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 - **Add target** adds the name of your target, a mob or a player.
 - **Add:** (first line of the list), a name or NPC ID + **Add**: a name counts everything with that name, a number (from the Wowhead URL) counts only that one kind of mob.
 - **A group of mobs**: a `*` in the name stands for anything. `*Diemetradon*` counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line "Diemetradon (All)". A new group starts with the kills already counted for the single names in the list that it covers. Works with `/kc add *Diemetradon*` too.
-- **show** (checkbox) says whether the line is on the screen.
+- **show** (checkbox) says whether the line is on the screen. The lines with the tick are always at the top of the list, the ones without it under them.
+- **Mobs killed for the first time** are added by themselves, at the top of the lines without the tick. Players are not added by themselves. A line you remove is never added again by itself (only by hand).
 - **The icon** (before the kills) is the icon left of the name on the screen. A click opens a menu: automatic (the Horde / Alliance flag for players, a skull for mobs), a raid marker, or none. More icons are one line each in the `ICONS` table at the top of `KillCounter.lua`.
 - **goal** (optional) turns the count into "count/goal"; a reached goal turns grey with a green tick.
-- **The arrows** change the order of the lines (also on the screen); **Sort A-Z** puts the whole list in alphabetical order.
+- **The arrows** change the order of the lines (also on the screen), among the ticked ones or among the unticked ones; **Sort A-Z** puts both parts in alphabetical order.
 - **Reset** sets the count to 0, after a Yes/No question.
 - **Remove** stops counting; the count is kept.
 - **On the screen** the counts are split into two sections, **Mob Kills** and **Player Kills**, under a **Kill Counter** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.

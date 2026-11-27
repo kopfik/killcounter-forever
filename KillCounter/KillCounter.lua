@@ -13,6 +13,9 @@
 --
 -- Counts are kept apart from the list: removing a mob from the list keeps its count, adding it
 -- again brings the count back. Only the Reset button (with a Yes/No question) sets it to 0.
+--
+-- A mob killed for the first time is added by itself, without the show tick (so it is counted,
+-- but not on the screen). The mouseover tooltip of a mob or player in the list shows its count.
 
 local TRACKER_WIDTH = 260            -- as wide as the quest tracker
 local PAD_LEFT, PAD_RIGHT = 14, 13   -- space inside the optional window frame (as in Buff Checker)
@@ -114,6 +117,20 @@ end
 ---------------------------------------------------------------------------
 local recent = {} -- victim GUID -> time, so one death is never counted twice
 
+-- does a line count this unit? (by NPC ID, by a group with *, or by the exact name)
+local function Matches(entry, npcID, lname)
+	return (entry.npc and entry.npc == npcID)
+		or (entry.pattern and lname and lname:find(entry.pattern))
+		or (entry.name and not entry.pattern and lname and entry.name:lower() == lname)
+end
+
+-- is the line with this key in the list?
+local function InList(key)
+	for _, e in ipairs(me.list) do
+		if e.key == key then return true end
+	end
+end
+
 local function OnKill(attackerGUID, victimGUID)
 	if not me or type(victimGUID) ~= "string" or IsSecret(victimGUID) then return end
 	if recent[victimGUID] and GetTime() - recent[victimGUID] < 60 then return end
@@ -137,12 +154,22 @@ local function OnKill(attackerGUID, victimGUID)
 	local lname = name and name:lower()
 	local counted = false
 	for _, entry in ipairs(me.list) do
-		if (entry.npc and entry.npc == npcID)
-			or (entry.pattern and lname and lname:find(entry.pattern))
-			or (entry.name and not entry.pattern and lname and entry.name:lower() == lname) then
+		if Matches(entry, npcID, lname) then
 			me.counts[entry.key] = (me.counts[entry.key] or 0) + 1
 			if faction and not IsSecret(faction) then entry.faction = faction end
 			if kind == "Player" then entry.player = true end -- goes to the "Player Kills" section
+			counted = true
+		end
+	end
+	-- a mob killed for the first time: add it by itself, at the top of the lines without the show
+	-- tick (counted, not on the screen). A mob removed from the list has a count kept (at least 0)
+	-- and is never added again by itself.
+	if not counted and npcID and name and not IsSecret(name) then
+		local key = "name:" .. lname
+		if me.counts[key] == nil and not InList(key) then
+			table.insert(me.list, 1, { key = key, name = name, show = false })
+			me.counts[key] = 1
+			Debug("added by itself:", name)
 			counted = true
 		end
 	end
@@ -669,6 +696,7 @@ local function MakeRow(i)
 	row.box:SetScript("OnClick", function(self)
 		row.entry.show = self:GetChecked() and true or false
 		UpdateTracker()
+		RefreshList() -- the line moves to the shown / not shown lines
 	end)
 
 	row.name = row:CreateFontString(nil, "ARTWORK", "GameFontHighlight")
@@ -717,6 +745,7 @@ local function MakeRow(i)
 			if e == row.entry then table.remove(me.list, n) break end
 		end
 		local count = me.counts[row.entry.key] or 0
+		me.counts[row.entry.key] = count -- a kept count (even 0) = removed by hand, never added again by itself
 		message:SetText("Removed " .. DisplayName(row.entry) .. (count > 0 and (" - its count (" .. Short(count) ..
 			") is kept and comes back when it is added again.") or "."))
 		UpdateTracker()
@@ -744,8 +773,19 @@ local function MakeRow(i)
 	return row
 end
 
+-- the lines with the show tick always come first, then the ones without it (each keeps its order)
+local function ShownFirst()
+	local shown, hidden = {}, {}
+	for _, e in ipairs(me.list) do
+		if e.show ~= false then shown[#shown + 1] = e else hidden[#hidden + 1] = e end
+	end
+	for _, e in ipairs(hidden) do shown[#shown + 1] = e end
+	me.list = shown
+end
+
 RefreshList = function()
 	if not window:IsShown() or not me then return end
+	ShownFirst()
 	frameBox:SetChecked(KillCounterDB.frame and true or false)
 	compactBox:SetChecked(KillCounterDB.compact and true or false)
 	hideBox:SetChecked(KillCounterDB.hidden and true or false)
@@ -762,8 +802,11 @@ RefreshList = function()
 		row.icon.empty:SetShown(icon == nil)
 		if not row.goal:HasFocus() then row.goal:SetText(entry.goal and tostring(entry.goal) or "") end
 		row.reset:SetEnabled(count > 0)
-		row.up:SetEnabled(i > 1)
-		row.down:SetEnabled(i < #me.list)
+		-- the arrows move a line only among the shown ones, or among the not shown ones
+		local shown = entry.show ~= false
+		local above, below = me.list[i - 1], me.list[i + 1]
+		row.up:SetEnabled(above ~= nil and (above.show ~= false) == shown)
+		row.down:SetEnabled(below ~= nil and (below.show ~= false) == shown)
 		row:Show()
 	end
 	for i = #me.list + 1, #rows do rows[i]:Hide() end
@@ -895,6 +938,26 @@ events:SetScript("OnEvent", function(self, event, ...)
 		tracker:EnableMouse(IsAltKeyDown())
 	end
 end)
+
+-- the mouseover tooltip of a mob or player in the list shows its count (also with the show tick off)
+if TooltipDataProcessor and Enum and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
+		if tooltip ~= GameTooltip or not me or not data or not data.guid or IsSecret(data.guid) then return end
+		local guid = data.guid
+		local _, npcID = ParseGUID(guid)
+		local unit = UnitTokenFromGUID and UnitTokenFromGUID(guid)
+		local name = unit and FullName(UnitName(unit)) or (npcID and KillCounterDB.npcNames[npcID])
+		local lname = name and name:lower()
+		for _, entry in ipairs(me.list) do
+			if Matches(entry, npcID, lname) then
+				local count = me.counts[entry.key] or 0
+				local label = entry.pattern and ("Kills (" .. DisplayName(entry) .. ")") or "Kills"
+				tooltip:AddDoubleLine(label, Short(count) .. (entry.goal and ("/" .. Short(entry.goal)) or ""),
+					TITLE_COLOR.r, TITLE_COLOR.g, TITLE_COLOR.b, 1, 1, 1)
+			end
+		end
+	end)
+end
 
 SLASH_KILLCOUNTER1 = "/kc"
 SLASH_KILLCOUNTER2 = "/killcounter"
