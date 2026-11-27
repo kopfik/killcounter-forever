@@ -520,6 +520,13 @@ addTargetButton:SetPoint("TOPLEFT", 62, -32)
 addTargetButton:SetText("Add target")
 ButtonTip(addTargetButton, "Add target", "Counts kills of everything with the name of your target: a mob or a player.")
 
+-- search: shows only the lines whose name contains the typed text (the rest are only hidden in the list)
+local search = CreateFrame("EditBox", nil, window, "SearchBoxTemplate")
+search:SetSize(180, 22)
+search:SetPoint("TOPRIGHT", -20, -32)
+search:SetMaxLetters(40)
+search:HookScript("OnTextChanged", function() RefreshList() end)
+
 local message = window:CreateFontString(nil, "ARTWORK", "GameFontNormalSmall")
 message:SetPoint("TOPLEFT", 62, -62)
 message:SetPoint("RIGHT", -16, 0)
@@ -794,10 +801,20 @@ end
 RefreshList = function()
 	if not window:IsShown() or not me then return end
 	ShownFirst()
+	-- the lines to show: all, or with a search only those whose name (or NPC ID) contains the text
+	local find = strtrim(search:GetText() or ""):lower()
+	local visible = me.list
+	if find ~= "" then
+		visible = {}
+		for _, e in ipairs(me.list) do
+			local text = DisplayName(e):lower() .. (e.npc and (" " .. e.npc) or "")
+			if text:find(find, 1, true) then visible[#visible + 1] = e end
+		end
+	end
 	frameBox:SetChecked(KillCounterDB.frame and true or false)
 	compactBox:SetChecked(KillCounterDB.compact and true or false)
 	hideBox:SetChecked(KillCounterDB.hidden and true or false)
-	for i, entry in ipairs(me.list) do
+	for i, entry in ipairs(visible) do
 		local row = rows[i] or MakeRow(i)
 		row.entry = entry
 		row.box:SetChecked(entry.show ~= false)
@@ -812,14 +829,21 @@ RefreshList = function()
 		row.reset:SetEnabled(count > 0)
 		-- the arrows move a line only among the shown ones, or among the not shown ones
 		local shown = entry.show ~= false
+		-- (not during a search: the neighbour in the list may be one that is not shown)
 		local above, below = me.list[i - 1], me.list[i + 1]
-		row.up:SetEnabled(above ~= nil and (above.show ~= false) == shown)
-		row.down:SetEnabled(below ~= nil and (below.show ~= false) == shown)
+		row.up:SetEnabled(find == "" and above ~= nil and (above.show ~= false) == shown)
+		row.down:SetEnabled(find == "" and below ~= nil and (below.show ~= false) == shown)
 		row:Show()
 	end
-	for i = #me.list + 1, #rows do rows[i]:Hide() end
-	content:SetHeight((#me.list + 1) * ROW)
-	if #me.list == 0 then message:SetText("Nothing counted yet: target a mob and press \"Add target\".") end
+	for i = #visible + 1, #rows do rows[i]:Hide() end
+	content:SetHeight((#visible + 1) * ROW)
+	if #me.list == 0 then
+		message:SetText("Nothing counted yet: target a mob and press \"Add target\".")
+	elseif #visible == 0 then
+		message:SetText("Nothing in the list matches \"" .. find .. "\".")
+	elseif (message:GetText() or ""):find("^Nothing in the list matches") then
+		message:SetText("") -- the search found something again
+	end
 end
 
 -- adds a line; name = count every unit with that name, npc = count only that NPC ID

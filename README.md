@@ -42,6 +42,7 @@ The counts are stored by the game in `WTF/Account/<account>/SavedVariables/KillC
 Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen to open the list; Esc or a middle click in the window closes it.
 
 - **Add target** adds the name of your target, a mob or a player.
+- **Search** (top right) shows only the lines whose name (or NPC ID) contains the typed text; the X clears it. The arrows are off while searching.
 - **Add:** (first line of the list), a name or NPC ID + **Add**: a name counts everything with that name, a number (from the Wowhead URL) counts only that one kind of mob.
 - **A group of mobs**: a `*` in the name stands for anything. `*Diemetradon*` counts Diemetradon, Elder Diemetradon and every other name with Diemetradon in it, as one line "Diemetradon (All)". A new group starts with the kills already counted for the single names in the list that it covers. Works with `/kc add *Diemetradon*` too.
 - **show** (checkbox) says whether the line is on the screen. The lines with the tick are always at the top of the list, the ones without it under them.
