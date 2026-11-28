@@ -27,6 +27,7 @@ local ROW = 28                       -- height of a line in the /kc window
 --   npcNames[npcID] = name as last seen, pos = tracker position, frame = window frame on, hidden, debug }
 KillCounterDB = KillCounterDB
 local me        -- KillCounterDB.chars[charKey]
+local inInstance -- in a dungeon / raid: the game hides mob names from addons there, nothing is counted
 local RefreshList, UpdateTracker
 local iconMenu -- the menu of icons in /kc
 
@@ -418,7 +419,18 @@ local function AddLine(entry, y)
 	return y - line.title:GetStringHeight() - LINE_SPACING - line.count:GetStringHeight() - BLOCK_SPACING
 end
 
+-- "Sort by kills" on: the list stays ordered by kills, most first (also on the screen)
+local function SortByKills()
+	if not (KillCounterDB.sortKills and me) then return end
+	table.sort(me.list, function(a, b)
+		local ca, cb = me.counts[a.key] or 0, me.counts[b.key] or 0
+		if ca ~= cb then return ca > cb end
+		return DisplayName(a):lower() < DisplayName(b):lower()
+	end)
+end
+
 UpdateTracker = function()
+	SortByKills()
 	local framed = KillCounterDB.frame
 	local folded = KillCounterDB.sectionCollapsed or {}
 	-- with the window frame the top bar is left out (the frame has its own title) and cannot fold
@@ -458,7 +470,7 @@ UpdateTracker = function()
 	end
 	local height = math.max(collapsed and TOP_HEIGHT or HEADER_HEIGHT, -y)
 	tracker:SetHeight(height)
-	if KillCounterDB.hidden or total == 0 then
+	if KillCounterDB.hidden or inInstance or total == 0 then
 		tracker:Hide()
 		return
 	end
@@ -614,15 +626,28 @@ sortButton:SetSize(80, 22)
 sortButton:SetPoint("LEFT", hideBox.label, "RIGHT", 20, 0)
 sortButton:SetText("Sort A-Z")
 sortButton:SetScript("OnClick", function()
+	KillCounterDB.sortKills = nil -- Sort A-Z ends "Sort by kills"
 	table.sort(me.list, function(a, b) return DisplayName(a):lower() < DisplayName(b):lower() end)
 	UpdateTracker()
 	RefreshList()
 end)
 ButtonTip(sortButton, "Sort A-Z", "Puts the whole list in alphabetical order. The arrows can change it afterwards.")
 
+-- switches "Sort by kills" on / off; while on, the button stays lit and the arrows are off
+local killsButton = CreateFrame("Button", nil, window, "UIPanelButtonTemplate")
+killsButton:SetSize(100, 22)
+killsButton:SetPoint("LEFT", sortButton, "RIGHT", 6, 0)
+killsButton:SetText("Sort by kills")
+killsButton:SetScript("OnClick", function()
+	KillCounterDB.sortKills = not KillCounterDB.sortKills or nil
+	UpdateTracker()
+	RefreshList()
+end)
+ButtonTip(killsButton, "Sort by kills", "On: the list stays ordered by kills, most first (also on the screen), and the arrows are off. Click again (or Sort A-Z) to turn it off.")
+
 local moveHint = window:CreateFontString(nil, "ARTWORK", "GameFontDisableSmall")
 moveHint:SetPoint("BOTTOMRIGHT", -16, 12)
-moveHint:SetText("Alt + drag moves the counts on the screen")
+moveHint:SetText("Alt + drag moves the counts")
 
 StaticPopupDialogs["KILLCOUNTER_RESET"] = {
 	text = "Reset the kill counter of %s (%s kills) to 0?",
@@ -800,6 +825,7 @@ end
 
 RefreshList = function()
 	if not window:IsShown() or not me then return end
+	SortByKills()
 	ShownFirst()
 	-- the lines to show: all, or with a search only those whose name (or NPC ID) contains the text
 	local find = strtrim(search:GetText() or ""):lower()
@@ -814,6 +840,7 @@ RefreshList = function()
 	frameBox:SetChecked(KillCounterDB.frame and true or false)
 	compactBox:SetChecked(KillCounterDB.compact and true or false)
 	hideBox:SetChecked(KillCounterDB.hidden and true or false)
+	if KillCounterDB.sortKills then killsButton:LockHighlight() else killsButton:UnlockHighlight() end
 	for i, entry in ipairs(visible) do
 		local row = rows[i] or MakeRow(i)
 		row.entry = entry
@@ -831,8 +858,8 @@ RefreshList = function()
 		local shown = entry.show ~= false
 		-- (not during a search: the neighbour in the list may be one that is not shown)
 		local above, below = me.list[i - 1], me.list[i + 1]
-		row.up:SetEnabled(find == "" and above ~= nil and (above.show ~= false) == shown)
-		row.down:SetEnabled(find == "" and below ~= nil and (below.show ~= false) == shown)
+		row.up:SetEnabled(find == "" and not KillCounterDB.sortKills and above ~= nil and (above.show ~= false) == shown)
+		row.down:SetEnabled(find == "" and not KillCounterDB.sortKills and below ~= nil and (below.show ~= false) == shown)
 		row:Show()
 	end
 	for i = #visible + 1, #rows do rows[i]:Hide() end
@@ -938,8 +965,29 @@ local function LoadSettings()
 	UpdateTracker()
 end
 
+-- In dungeons, raids and scenarios (and on any map where the game restricts addons) the names and
+-- GUIDs of mobs are secret to addons, so kills cannot be counted: the counts leave the screen there,
+-- with a line in the chat. (Battlegrounds and arenas are left alone: names of players stay readable.)
+local function CheckInstance()
+	local _, kind = IsInInstance()
+	local restricted = kind == "party" or kind == "raid" or kind == "scenario"
+	if C_RestrictedActions and C_RestrictedActions.GetAddOnRestrictionState and Enum.AddOnRestrictionType
+		and Enum.AddOnRestrictionType.Map and Enum.AddOnRestrictionState
+		and C_RestrictedActions.GetAddOnRestrictionState(Enum.AddOnRestrictionType.Map) ~= Enum.AddOnRestrictionState.Inactive then
+		restricted = true
+	end
+	if restricted == (inInstance or false) then return end
+	inInstance = restricted or nil
+	if restricted then
+		print("Kill Counter: does not work in instances - the game hides mob names from addons here. The counts come back when you leave.")
+	end
+	UpdateTracker()
+end
+
 local events = CreateFrame("Frame")
 events:RegisterEvent("PLAYER_LOGIN")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("ADDON_RESTRICTION_STATE_CHANGED")
 events:RegisterEvent("PARTY_KILL")
 events:RegisterEvent("UNIT_DIED")
 events:RegisterEvent("PLAYER_TARGET_CHANGED")
@@ -949,6 +997,8 @@ events:RegisterEvent("MODIFIER_STATE_CHANGED")
 events:SetScript("OnEvent", function(self, event, ...)
 	if event == "PLAYER_LOGIN" then
 		LoadSettings()
+	elseif event == "PLAYER_ENTERING_WORLD" or event == "ADDON_RESTRICTION_STATE_CHANGED" then
+		if me then CheckInstance() end
 	elseif event == "PARTY_KILL" then
 		OnKill(...)
 	elseif event == "UNIT_DIED" then

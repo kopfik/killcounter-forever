@@ -50,6 +50,7 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 - **The icon** (before the kills) is the icon left of the name on the screen. A click opens a menu: automatic (the Horde / Alliance flag for players, a skull for mobs), a raid marker, or none. More icons are one line each in the `ICONS` table at the top of `KillCounter.lua`.
 - **goal** (optional) turns the count into "count/goal (percent)", e.g. 13,204/15,000 (88%); a reached goal turns grey with a green tick.
 - **The arrows** change the order of the lines (also on the screen), among the ticked ones or among the unticked ones; **Sort A-Z** puts both parts in alphabetical order.
+- **Sort by kills** keeps the list ordered by kills, most first (also on the screen); while it is on the button stays lit and the arrows are off. A second click or **Sort A-Z** turns it off.
 - **Reset** sets the count to 0, after a Yes/No question.
 - **Remove** stops counting; the count is kept.
 - **On the screen** the counts are split into two sections, **Mob Kills** and **Player Kills**, under a **Kill Counter** bar, as in the quest tracker. The button on the right of each bar folds that section, or with the top bar everything, up and opens it again.
@@ -59,6 +60,8 @@ Type `/kc` or middle-click (mouse wheel) the **Kill Counter** bar on the screen 
 - **Alt + drag** moves the counts on the screen.
 - `/kc add` adds your target, `/kc add <name or NPC ID>` adds that (also from a macro, e.g. `/kc add Ravasaur` or `/kc add 6505`).
 - `/kc debug` writes every kill and death the addon sees into the chat.
+
+**Not in instances:** in dungeons, raids and scenarios the game hides the names of mobs from addons, so nothing can be counted (and "Add target" cannot read the name). The counts leave the screen there, with a line in the chat, and come back when you leave. Battlegrounds and arenas are not affected.
 
 ## Requirements
 
