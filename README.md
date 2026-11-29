@@ -6,8 +6,10 @@ Kill Counter is a World of Warcraft addon for the Forever client. You pick what 
 
 ```
 Ravasaur
-  - 13,204/15,000
+  - 13,204/15,000 (88%)
 ```
+
+![Kill Counter: the counts on the screen (left, Compact) and the /kc list](docs/screenshot.png)
 
 ---
 
