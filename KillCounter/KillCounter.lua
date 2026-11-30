@@ -1084,3 +1084,85 @@ SlashCmdList.KILLCOUNTER = function(msg)
 	end
 	window:SetShown(not window:IsShown())
 end
+
+---------------------------------------------------------------------------
+-- NEW VERSION NOTICE (the same in all of these addons). Every copy of this addon in your guild
+-- tells its version in a hidden addon message (players do not see these). Who hears a newer one
+-- than its own gets ONE line in the chat. Who has a newer one and hears an older one tells its
+-- version back, so the news reaches also those who log in later. Nothing is downloaded or run:
+-- the message is read only as a version number, and the line in the chat is our own text.
+-- The version is "## Version" in the .toc: raise it with every release.
+---------------------------------------------------------------------------
+do
+	local ADDON_NAME, TITLE = "KillCounter", "Kill Counter"
+	local PREFIX = "KillCounter"  -- addon message prefix (at most 16 characters)
+	local REPO_URL = "https://github.com/kopfik/killcounter-forever"
+	local MY_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "0"
+	local toldNewer          -- the newer version was already told in this session
+	local lastSameHeard = 0  -- when someone last told the same version as ours (then we need not tell it)
+	local replyQueued        -- we are about to tell our version back
+
+	local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
+
+	-- "1.10" -> { 1, 10 }; nil when it is not a version number
+	local function ParseVersion(v)
+		if type(v) ~= "string" or Secret(v) or #v > 15 or not v:match("^%d+[%.%d]*$") then return nil end
+		local parts = {}
+		for n in v:gmatch("%d+") do parts[#parts + 1] = tonumber(n) end
+		return parts
+	end
+
+	-- -1 = a older than b, 0 = the same, 1 = newer
+	local function CompareVersions(a, b)
+		for i = 1, math.max(#a, #b) do
+			local x, y = a[i] or 0, b[i] or 0
+			if x ~= y then return x > y and 1 or -1 end
+		end
+		return 0
+	end
+
+	local function SendVersion()
+		if IsInGuild() and C_ChatInfo and C_ChatInfo.SendAddonMessage then
+			pcall(C_ChatInfo.SendAddonMessage, PREFIX, "v:" .. MY_VERSION, "GUILD")
+		end
+	end
+
+	local function OnVersionMessage(text)
+		if type(text) ~= "string" or Secret(text) then return end
+		local theirs, mine = ParseVersion(text:match("^v:(.+)$")), ParseVersion(MY_VERSION)
+		if not theirs or not mine then return end
+		local cmp = CompareVersions(theirs, mine)
+		if cmp > 0 and not toldNewer then
+			toldNewer = true
+			print(TITLE .. ": a newer version " .. table.concat(theirs, ".") .. " is out (you have " .. MY_VERSION
+				.. "). Download it from " .. REPO_URL)
+		elseif cmp == 0 then
+			lastSameHeard = GetTime()
+		elseif cmp < 0 and not replyQueued and GetTime() - lastSameHeard > 60 then
+			-- they have an older one: tell ours back, after a random moment, and only when nobody
+			-- else with our version has told it meanwhile (so ten players do not all answer at once)
+			replyQueued = true
+			local asked = GetTime()
+			C_Timer.After(2 + math.random() * 8, function()
+				replyQueued = nil
+				if lastSameHeard < asked then SendVersion() end
+			end)
+		end
+	end
+
+	local versionWatch = CreateFrame("Frame")
+	if C_ChatInfo and C_ChatInfo.RegisterAddonMessagePrefix then
+		C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
+		versionWatch:RegisterEvent("CHAT_MSG_ADDON")
+		versionWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+	end
+	versionWatch:SetScript("OnEvent", function(self, event, prefix, text)
+		if event == "PLAYER_ENTERING_WORLD" then
+			-- once after login, when the guild is known
+			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
+			C_Timer.After(15, SendVersion)
+		elseif not Secret(prefix) and prefix == PREFIX then
+			OnVersionMessage(text)
+		end
+	end)
+end
