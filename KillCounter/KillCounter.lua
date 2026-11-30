@@ -158,6 +158,19 @@ local function OnKill(attackerGUID, victimGUID)
 		name = select(6, GetPlayerInfoByGUID(victimGUID))
 	end
 	if name and npcID then KillCounterDB.npcNames[npcID] = name end
+	-- a player known only by the GUID (not targeted, no name plate) may come without the surname:
+	-- "Name" for "Name Surname". Then it is the player line of the list with that first name,
+	-- when there is exactly one.
+	if kind == "Player" and not token and name and not IsSecret(name) and not name:find(" ") then
+		local prefix, found = name:lower() .. " ", nil
+		for _, e in ipairs(me.list) do
+			if e.name and not e.pattern and (e.player or e.faction) and e.name:lower():sub(1, #prefix) == prefix then
+				if found ~= nil then found = false break end -- two players with this first name: cannot tell
+				found = e.name
+			end
+		end
+		if found then name = found end
+	end
 	Debug("kill:", name or "?", npcID and ("(NPC " .. npcID .. ")") or kind or "")
 
 	local lname = name and name:lower()
@@ -668,13 +681,19 @@ StaticPopupDialogs["KILLCOUNTER_RESET"] = {
 
 local rows = {}
 
+-- the goal is saved to the line it was typed for: remembered when typing started, because the list
+-- can move under the box meanwhile (a kill with "Sort by kills", a mob added by itself...)
 local function SaveGoal(box)
-	local entry = box:GetParent().entry
+	local entry = box.editing or box:GetParent().entry
+	box.editing = nil
 	if not entry then return end
 	local n = tonumber(box:GetText())
 	entry.goal = (n and n > 0) and n or nil
-	box:SetText(entry.goal and tostring(entry.goal) or "")
+	-- the box shows the goal of the line it belongs to now (the box may still count as focused here)
+	local shown = box:GetParent().entry
+	box:SetText(shown and shown.goal and tostring(shown.goal) or "")
 	UpdateTracker()
+	RefreshList()
 end
 
 -- the up / down arrows of a line (as in Buff Checker)
@@ -773,6 +792,7 @@ local function MakeRow(i)
 	row.goal:SetNumeric(true)
 	row.goal:SetMaxLetters(7)
 	row.goal:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
+	row.goal:SetScript("OnEditFocusGained", function(self) self.editing = row.entry end)
 	row.goal:SetScript("OnEditFocusLost", SaveGoal)
 	ButtonTip(row.goal, "Goal", "Optional. With a goal the count shows as 13,204/15,000. Empty = just the count.")
 
