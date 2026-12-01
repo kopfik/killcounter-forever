@@ -1086,9 +1086,9 @@ SlashCmdList.KILLCOUNTER = function(msg)
 end
 
 ---------------------------------------------------------------------------
--- NEW VERSION NOTICE (the same in all of these addons). Every copy of this addon in your guild
--- tells its version in a hidden addon message (players do not see these). Who hears a newer one
--- than its own gets ONE line in the chat. Who has a newer one and hears an older one tells its
+-- NEW VERSION NOTICE (the same in all of these addons). Every copy of this addon in your guild and
+-- in your group (party, raid) tells its version in a hidden addon message (players do not see
+-- these). Who hears a newer one than its own gets ONE line in the chat. Who has a newer one and hears an older one tells its
 -- version back, so the news reaches also those who log in later. Nothing is downloaded or run:
 -- the message is read only as a version number, and the line in the chat is our own text.
 -- The version is "## Version" in the .toc: raise it with every release.
@@ -1099,8 +1099,8 @@ do
 	local REPO_URL = "https://github.com/kopfik/killcounter-forever"
 	local MY_VERSION = (C_AddOns and C_AddOns.GetAddOnMetadata and C_AddOns.GetAddOnMetadata(ADDON_NAME, "Version")) or "0"
 	local toldNewer          -- the newer version was already told in this session
-	local lastSameHeard = 0  -- when someone last told the same version as ours (then we need not tell it)
-	local replyQueued        -- we are about to tell our version back
+	local lastSameHeard = {} -- channel -> when someone there last told the same version as ours (then we need not tell it)
+	local replyQueued = {}   -- channel -> we are about to tell our version back there
 
 	local function Secret(v) return issecretvalue ~= nil and issecretvalue(v) end
 
@@ -1121,14 +1121,24 @@ do
 		return 0
 	end
 
-	local function SendVersion()
-		if IsInGuild() and C_ChatInfo and C_ChatInfo.SendAddonMessage then
-			pcall(C_ChatInfo.SendAddonMessage, PREFIX, "v:" .. MY_VERSION, "GUILD")
-		end
+	-- the group you are in: an instance group (dungeon finder, battleground), a raid or a party
+	local function GroupChannel()
+		if IsInGroup(LE_PARTY_CATEGORY_INSTANCE) then return "INSTANCE_CHAT" end
+		if IsInRaid() then return "RAID" end
+		if IsInGroup() then return "PARTY" end
 	end
 
-	local function OnVersionMessage(text)
-		if type(text) ~= "string" or Secret(text) then return end
+	local CHANNELS = { GUILD = true, PARTY = true, RAID = true, INSTANCE_CHAT = true } -- where we tell our version
+	local lastSent = {} -- channel -> when we last told our version there (at most once a minute)
+	local function SendVersion(channel)
+		if not CHANNELS[channel] or not (C_ChatInfo and C_ChatInfo.SendAddonMessage) then return end
+		if lastSent[channel] and GetTime() - lastSent[channel] < 60 then return end
+		lastSent[channel] = GetTime()
+		pcall(C_ChatInfo.SendAddonMessage, PREFIX, "v:" .. MY_VERSION, channel)
+	end
+
+	local function OnVersionMessage(text, channel)
+		if type(text) ~= "string" or Secret(text) or Secret(channel) then return end
 		local theirs, mine = ParseVersion(text:match("^v:(.+)$")), ParseVersion(MY_VERSION)
 		if not theirs or not mine then return end
 		local cmp = CompareVersions(theirs, mine)
@@ -1137,15 +1147,15 @@ do
 			print(TITLE .. ": a newer version " .. table.concat(theirs, ".") .. " is out (you have " .. MY_VERSION
 				.. "). Download it from " .. REPO_URL)
 		elseif cmp == 0 then
-			lastSameHeard = GetTime()
-		elseif cmp < 0 and not replyQueued and GetTime() - lastSameHeard > 60 then
+			lastSameHeard[channel] = GetTime()
+		elseif cmp < 0 and CHANNELS[channel] and not replyQueued[channel] and GetTime() - (lastSameHeard[channel] or 0) > 60 then
 			-- they have an older one: tell ours back, after a random moment, and only when nobody
 			-- else with our version has told it meanwhile (so ten players do not all answer at once)
-			replyQueued = true
+			replyQueued[channel] = true
 			local asked = GetTime()
 			C_Timer.After(2 + math.random() * 8, function()
-				replyQueued = nil
-				if lastSameHeard < asked then SendVersion() end
+				replyQueued[channel] = nil
+				if (lastSameHeard[channel] or 0) < asked then SendVersion(channel) end
 			end)
 		end
 	end
@@ -1155,14 +1165,18 @@ do
 		C_ChatInfo.RegisterAddonMessagePrefix(PREFIX)
 		versionWatch:RegisterEvent("CHAT_MSG_ADDON")
 		versionWatch:RegisterEvent("PLAYER_ENTERING_WORLD")
+		versionWatch:RegisterEvent("GROUP_JOINED")
 	end
-	versionWatch:SetScript("OnEvent", function(self, event, prefix, text)
+	versionWatch:SetScript("OnEvent", function(self, event, prefix, text, channel)
 		if event == "PLAYER_ENTERING_WORLD" then
 			-- once after login, when the guild is known
 			self:UnregisterEvent("PLAYER_ENTERING_WORLD")
-			C_Timer.After(15, SendVersion)
+			C_Timer.After(15, function() if IsInGuild() then SendVersion("GUILD") end end)
+		elseif event == "GROUP_JOINED" then
+			-- joined a party or a raid: tell those in it, a moment later (when the group is known)
+			C_Timer.After(5, function() SendVersion(GroupChannel()) end)
 		elseif not Secret(prefix) and prefix == PREFIX then
-			OnVersionMessage(text)
+			OnVersionMessage(text, channel)
 		end
 	end)
 end
