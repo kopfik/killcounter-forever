@@ -1,5 +1,9 @@
 # Kill Counter (WoW Forever)
 
+## Development has ended here. This addon moved to [petynkaddons-forever](https://github.com/kopfik/petynkaddons-forever).
+
+**This repository is no longer updated. Download the current version from https://github.com/kopfik/petynkaddons-forever**
+
 **Counts how many of chosen mobs (or players) you have killed, and keeps the numbers on the screen like the quest tracker.**
 
 Kill Counter is a World of Warcraft addon for the Forever client. Farming 15,000 raptors for a title, a reputation or just for fun? You tell Kill Counter what to count, and it counts every kill and shows the numbers on the screen, in the same style as your quest list:
